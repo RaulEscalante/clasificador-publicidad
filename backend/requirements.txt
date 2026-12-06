@@ -1,0 +1,14 @@
+
+fastapi==0.165.2
+uvicorn==0.55.0
+python-multipart==0.0.34
+
+pillow==13.0.0
+numpy==2.0.2
+
+tensorflow==2.18.0
+tf-keras==2.18.0
+
+torch==2.15.0
+torchvision==0.29.2
+transformers==5.26.0
