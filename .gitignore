@@ -95,3 +95,6 @@ desktop.ini
 *.tmp
 *.bak
 *.swp
+
+# Imágenes utilizadas para pruebas
+backend/test_data/
