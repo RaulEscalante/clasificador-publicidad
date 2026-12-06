@@ -1,0 +1,97 @@
+
+# ========================================
+# PYTHON / FASTAPI
+# ========================================
+
+__pycache__/
+*.py[cod]
+*$py.class
+
+venv/
+.venv/
+env/
+ENV/
+
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# ========================================
+# VARIABLES DE ENTORNO Y SEGURIDAD
+# ========================================
+
+.env
+.env.*
+!.env.example
+
+# ========================================
+# BASES DE DATOS LOCALES
+# ========================================
+
+*.db
+*.sqlite
+*.sqlite3
+
+backend/app/data/
+
+# ========================================
+# IMAGENES Y ARCHIVOS GENERADOS
+# ========================================
+
+backend/app/storage/*
+!backend/app/storage/.gitkeep
+
+# ========================================
+# MODELOS Y CACHES DESCARGADOS
+# ========================================
+
+# No subir cachés de modelos externos
+.cache/
+huggingface/
+transformers/
+
+# IMPORTANTE:
+# Se conserva keras_model.h5 y labels.txt
+# porque son necesarios para Teachable Machine.
+
+# ========================================
+# NODE / REACT / VITE
+# ========================================
+
+node_modules/
+dist/
+.vite/
+coverage/
+
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# ========================================
+# EDITORES
+# ========================================
+
+.vscode/
+.idea/
+*.suo
+*.user
+*.code-workspace
+
+# ========================================
+# SISTEMA OPERATIVO
+# ========================================
+
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ========================================
+# ARCHIVOS TEMPORALES
+# ========================================
+
+*.log
+*.tmp
+*.bak
+*.swp
