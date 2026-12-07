@@ -83,4 +83,135 @@ clasificador-publicidad/
 │   │   ├── components/
 │   │   ├── pages/
 │   │   ├── services/
-│   │   └── styles
+│   │   └── styles/
+│   │
+│   ├── package.json
+│   └── vite.config.js
+│
+└── .gitignore
+```
+
+## Requisitos previos
+
+Para ejecutar el proyecto necesitas:
+
+- Python 3.12 o compatible con las dependencias del proyecto.
+- Node.js y npm.
+- Git.
+- Conexión a Internet para instalar dependencias y descargar el modelo DINOv2 la primera vez que se utilice.
+
+## Instalación y ejecución
+
+### 1. Clonar el repositorio
+
+```bash
+git clone https://github.com/RaulEscalante/clasificador-publicidad.git
+
+cd clasificador-publicidad
+```
+
+### 2. Configurar el backend
+
+Ingresar a la carpeta:
+
+```bash
+cd backend
+```
+
+Crear un entorno virtual:
+
+```bash
+python -m venv venv
+```
+
+Activar el entorno virtual en Windows:
+
+```powershell
+.\venv\Scripts\Activate.ps1
+```
+
+Instalar las dependencias:
+
+```bash
+pip install -r requirements.txt
+```
+
+Iniciar el servidor:
+
+```bash
+uvicorn app.main:app --reload
+```
+
+El backend estará disponible en:
+
+- API: http://127.0.0.1:8000
+- Documentación Swagger: http://127.0.0.1:8000/docs
+
+### 3. Configurar el frontend
+
+Abrir otra terminal y acceder a la carpeta:
+
+```bash
+cd frontend
+```
+
+Instalar las dependencias:
+
+```bash
+npm install
+```
+
+Iniciar el servidor de desarrollo:
+
+```bash
+npm run dev
+```
+
+El frontend estará disponible en:
+
+http://localhost:5173
+
+## Modelo de Machine Learning
+
+El sistema utiliza un modelo exportado desde **Google Teachable Machine**, entrenado para reconocer tres tipos de diseños publicitarios.
+
+Los archivos del modelo se encuentran en:
+
+```text
+backend/app/ml/
+├── keras_model.h5
+└── labels.txt
+```
+
+Para la comparación visual de logotipos se utiliza **DINOv2**, un modelo de visión por computadora desarrollado por Meta AI, que permite generar representaciones vectoriales de imágenes para calcular su similitud.
+
+## Almacenamiento de información
+
+El backend utiliza SQLite para almacenar información de empresas, logotipos, embeddings y resultados de clasificación.
+
+Las imágenes procesadas se almacenan localmente en:
+
+```text
+backend/app/storage/
+├── logos/
+├── clasificados/
+└── revision/
+```
+
+La base de datos y los archivos generados localmente no se incluyen en el repositorio.
+
+## Estado del desarrollo
+
+El proyecto se encuentra en desarrollo e incorpora progresivamente nuevas funcionalidades para mejorar la clasificación, organización y búsqueda de diseños publicitarios.
+
+## Autor
+
+**Raúl Escalante**
+
+GitHub: [@RaulEscalante](https://github.com/RaulEscalante)
+
+Repositorio: [clasificador-publicidad](https://github.com/RaulEscalante/clasificador-publicidad)
+
+---
+
+Desarrollado como proyecto de aplicación de Machine Learning y desarrollo de software.
