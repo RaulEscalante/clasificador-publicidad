@@ -4,8 +4,9 @@ import { Bell, UserRound } from "lucide-react";
 import Sidebar from "./components/layout/Sidebar";
 import Dashboard from "./pages/Dashboard";
 import Clasificacion from "./pages/Clasificacion";
-import Logos from "./pages/Logos";
+//import Logos from "./pages/Logos";
 import Imagenes from "./pages/Imagenes";
+import Revision from "./pages/Revision";
 
 function Placeholder({ title }) {
   return (
@@ -49,10 +50,10 @@ export default function App() {
             <Route path="/" element={<Dashboard />} />
             <Route path="/clasificacion" element={<Clasificacion />} />
             <Route path="/imagenes" element={<Imagenes />} />
-            <Route path="/revision" element={<Placeholder title="Revisión manual" />} />
+            <Route path="/revision" element={<Revision />} />
             <Route path="/historial" element={<Placeholder title="Historial de procesos" />} />
             <Route path="/configuracion" element={<Placeholder title="Configuración" />} />
-            <Route path="/logos" element={<Logos />} />
+            {/* <Route path="/logos" element={<Logos />} /> */}
           </Routes>
         </div>
       </main>

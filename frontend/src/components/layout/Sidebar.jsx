@@ -14,7 +14,7 @@ const menuItems = [
   { label: "Panel principal", path: "/", icon: LayoutDashboard },
   { label: "Clasificación", path: "/clasificacion", icon: ScanSearch },
   { label: "Imágenes clasificadas", path: "/imagenes", icon: Images },
-  { label: "Logos de empresas", path: "/logos", icon: Tags },
+  /* { label: "Logos de empresas", path: "/logos", icon: Tags }, */
   { label: "Revisión manual", path: "/revision", icon: ClipboardCheck },
   { label: "Historial", path: "/historial", icon: History }
 ];

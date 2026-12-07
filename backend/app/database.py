@@ -1,4 +1,3 @@
-
 from pathlib import Path
 import sqlite3
 
@@ -11,6 +10,10 @@ LOGOS_DIR = STORAGE_DIR / "logos"
 CLASSIFIED_DIR = STORAGE_DIR / "clasificados"
 REVIEW_DIR = STORAGE_DIR / "revision"
 
+# Nuevos directorios
+ORIGINALS_DIR = STORAGE_DIR / "originales"
+PREVIEWS_DIR = STORAGE_DIR / "previews"
+
 DATABASE_PATH = DATA_DIR / "logos.db"
 
 
@@ -20,6 +23,9 @@ def get_connection():
     LOGOS_DIR.mkdir(parents=True, exist_ok=True)
     CLASSIFIED_DIR.mkdir(parents=True, exist_ok=True)
     REVIEW_DIR.mkdir(parents=True, exist_ok=True)
+
+    ORIGINALS_DIR.mkdir(parents=True, exist_ok=True)
+    PREVIEWS_DIR.mkdir(parents=True, exist_ok=True)
 
     connection = sqlite3.connect(DATABASE_PATH)
     connection.row_factory = sqlite3.Row
@@ -84,35 +90,57 @@ def init_database():
                 requires_review INTEGER DEFAULT 0,
                 reviewed_at TEXT,
 
+                -- Datos del archivo original y su vista previa
+                original_path TEXT,
+                preview_path TEXT,
+                original_format TEXT,
+                original_size INTEGER,
+                preview_size INTEGER,
+                preview_status TEXT DEFAULT 'pending',
+
                 created_at TEXT DEFAULT CURRENT_TIMESTAMP
             )
         """)
 
-        # Migración para bases de datos existentes
-        columns = [
+        # Migraciones para bases de datos existentes
+        columns = {
             row["name"]
             for row in connection.execute(
                 "PRAGMA table_info(classified_images)"
             ).fetchall()
-        ]
+        }
 
-        if "predicted_category" not in columns:
-            connection.execute("""
-                ALTER TABLE classified_images
-                ADD COLUMN predicted_category TEXT
-            """)
+        migrations = {
+            "predicted_category": "ALTER TABLE classified_images ADD COLUMN predicted_category TEXT",
+            "reviewed_at": "ALTER TABLE classified_images ADD COLUMN reviewed_at TEXT",
+            "original_path": "ALTER TABLE classified_images ADD COLUMN original_path TEXT",
+            "preview_path": "ALTER TABLE classified_images ADD COLUMN preview_path TEXT",
+            "original_format": "ALTER TABLE classified_images ADD COLUMN original_format TEXT",
+            "original_size": "ALTER TABLE classified_images ADD COLUMN original_size INTEGER",
+            "preview_size": "ALTER TABLE classified_images ADD COLUMN preview_size INTEGER",
+            "preview_status": "ALTER TABLE classified_images ADD COLUMN preview_status TEXT DEFAULT 'pending'"
+        }
 
-        if "reviewed_at" not in columns:
-            connection.execute("""
-                ALTER TABLE classified_images
-                ADD COLUMN reviewed_at TEXT
-            """)
+        for column, sql in migrations.items():
+            if column not in columns:
+                connection.execute(sql)
 
         # Conservar la categoría original de los registros anteriores
         connection.execute("""
             UPDATE classified_images
             SET predicted_category = category
             WHERE predicted_category IS NULL
+        """)
+
+        # Los registros anteriores utilizan el mismo archivo para visualizar
+        # y descargar. No se modifican sus archivos ni sus rutas.
+        connection.execute("""
+            UPDATE classified_images
+            SET
+                original_path = storage_path,
+                preview_path = storage_path,
+                preview_status = 'legacy'
+            WHERE original_path IS NULL
         """)
 
     print("Base de datos inicializada correctamente.")

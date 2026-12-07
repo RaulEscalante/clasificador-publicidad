@@ -1,13 +1,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
-  Search,
-  Image as ImageIcon,
-  RefreshCw,
-  LoaderCircle,
-  AlertCircle,
-  CheckCircle2,
-  Images
+  Search, Image as ImageIcon, RefreshCw, LoaderCircle, AlertCircle, CheckCircle2, Images, Download, FileImage
 } from "lucide-react";
 
 import { getClassifiedImages } from "../services/classificationService";
@@ -21,12 +15,28 @@ const CATEGORIES = [
   { label: "Redes", value: "redes" }
 ];
 
+function formatFileSize(bytes) {
+  if (bytes === null || bytes === undefined) return "No disponible";
+
+  if (bytes < 1024) return `${bytes} B`;
+
+  if (bytes < 1024 * 1024) {
+    return `${(bytes / 1024).toFixed(1)} KB`;
+  }
+
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
 export default function Imagenes() {
   const [imagenes, setImagenes] = useState([]);
   const [categoria, setCategoria] = useState("");
   const [busqueda, setBusqueda] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [downloadingId, setDownloadingId] = useState(null);
+
+  const [paginaActual, setPaginaActual] = useState(1);
+  const [imagenesPorPagina] = useState(12);
 
   const cargarImagenes = async () => {
     try {
@@ -46,18 +56,55 @@ export default function Imagenes() {
     cargarImagenes();
   }, []);
 
+
   const imagenesFiltradas = useMemo(() => {
+    const termino = busqueda.trim().toLowerCase();
+
     return imagenes.filter((imagen) => {
       const coincideCategoria =
         !categoria || imagen.category === categoria;
 
-      const coincideBusqueda = imagen.filename
-        .toLowerCase()
-        .includes(busqueda.toLowerCase());
+      const coincideBusqueda =
+        !termino ||
+        imagen.filename?.toLowerCase().includes(termino) ||
+        imagen.category?.toLowerCase().includes(termino) ||
+        imagen.original_format?.toLowerCase().includes(termino) ||
+        imagen.predicted_category?.toLowerCase().includes(termino);
 
       return coincideCategoria && coincideBusqueda;
     });
   }, [imagenes, categoria, busqueda]);
+
+
+  // Cantidad total de páginas.
+  const totalPaginas = Math.ceil(
+    imagenesFiltradas.length / imagenesPorPagina
+  );
+
+  // Ajustar página si los filtros reducen los resultados.
+  const paginaSegura = Math.min(
+    paginaActual,
+    Math.max(totalPaginas, 1)
+  );
+
+  // Obtener imágenes correspondientes a la página actual.
+  const indiceInicial = (paginaSegura - 1) * imagenesPorPagina;
+  const indiceFinal = indiceInicial + imagenesPorPagina;
+
+  const imagenesPaginadas = imagenesFiltradas.slice(
+    indiceInicial,
+    indiceFinal
+  );
+
+  // Números de páginas visibles.
+  const paginasVisibles = Array.from(
+    { length: totalPaginas },
+    (_, index) => index + 1
+  ).filter((pagina) =>
+    pagina === 1 ||
+    pagina === totalPaginas ||
+    Math.abs(pagina - paginaSegura) <= 1
+  );
 
   const totalFlyers = imagenes.filter(
     (imagen) => imagen.category === "Flyer_publicitario"
@@ -74,6 +121,34 @@ export default function Imagenes() {
   const totalRevision = imagenes.filter(
     (imagen) => imagen.requires_review
   ).length;
+
+  const descargarOriginal = async (imagen) => {
+    try {
+      setDownloadingId(imagen.id);
+
+      const response = await fetch(imagen.original_url);
+
+      if (!response.ok) {
+        throw new Error("No se pudo descargar el archivo original.");
+      }
+
+      const blob = await response.blob();
+      const downloadUrl = URL.createObjectURL(blob);
+
+      const link = document.createElement("a");
+      link.href = downloadUrl;
+      link.download = imagen.filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+
+      URL.revokeObjectURL(downloadUrl);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setDownloadingId(null);
+    }
+  };
 
   return (
     <main className="imagenes-page">
@@ -159,7 +234,10 @@ export default function Imagenes() {
               <button
                 key={item.value}
                 className={categoria === item.value ? "active" : ""}
-                onClick={() => setCategoria(item.value)}
+                onClick={() => {
+                  setCategoria(item.value);
+                  setPaginaActual(1);
+                }}
               >
                 {item.label}
               </button>
@@ -170,9 +248,12 @@ export default function Imagenes() {
             <Search size={18} />
             <input
               type="text"
-              placeholder="Buscar por nombre..."
+              placeholder="Buscar por nombre, categoría o formato..."
               value={busqueda}
-              onChange={(e) => setBusqueda(e.target.value)}
+              onChange={(e) => {
+                setBusqueda(e.target.value);
+                setPaginaActual(1);
+              }}
             />
           </div>
         </div>
@@ -199,7 +280,7 @@ export default function Imagenes() {
           </div>
         ) : (
           <div className="imagenes-grid">
-            {imagenesFiltradas.map((imagen) => (
+            {imagenesPaginadas.map((imagen) => (
               <article className="imagen-card" key={imagen.id}>
                 <div className="imagen-preview">
                   <img
@@ -208,10 +289,13 @@ export default function Imagenes() {
                     loading="lazy"
                   />
 
-                  <span className={`imagen-category ${
-                    imagen.requires_review ? "pending" : ""
-                  }`}>
+                  <span className={`imagen-category ${imagen.requires_review ? "pending" : ""
+                    }`}>
                     {imagen.category.replaceAll("_", " ")}
+                  </span>
+
+                  <span className="imagen-format-badge">
+                    {imagen.has_preview ? "WEBP" : "ORIGINAL"}
                   </span>
                 </div>
 
@@ -249,9 +333,94 @@ export default function Imagenes() {
                       </>
                     )}
                   </div>
+
+                  <div className="imagen-file-details">
+                    <div>
+                      <FileImage size={15} />
+                      <span>Original ({imagen.original_format?.toUpperCase() || "LEGACY"})</span>
+                      <strong>
+                        {formatFileSize(imagen.original_size)}
+                      </strong>
+                    </div>
+
+                    <div>
+                      <ImageIcon size={15} />
+                      <span>Vista previa</span>
+                      <strong>
+                        {formatFileSize(imagen.preview_size)}
+                      </strong>
+                    </div>
+                  </div>
+
+                  <button
+                    className="imagen-download"
+                    onClick={() => descargarOriginal(imagen)}
+                    disabled={downloadingId === imagen.id}
+                  >
+                    {downloadingId === imagen.id ? (
+                      <LoaderCircle size={17} className="imagenes-spinner" />
+                    ) : (
+                      <Download size={17} />
+                    )}
+
+                    {downloadingId === imagen.id
+                      ? "Descargando..."
+                      : "Descargar original"}
+                  </button>
                 </div>
               </article>
             ))}
+          </div>
+        )}
+
+        {totalPaginas > 1 && (
+          <div className="imagenes-pagination">
+
+            <span className="pagination-info">
+              Mostrando {indiceInicial + 1} - {
+                Math.min(indiceFinal, imagenesFiltradas.length)
+              } de {imagenesFiltradas.length} imágenes
+            </span>
+
+            <div className="pagination-controls">
+
+              <button
+                className="pagination-arrow"
+                disabled={paginaSegura === 1}
+                onClick={() => setPaginaActual(paginaSegura - 1)}
+              >
+                Anterior
+              </button>
+
+              {paginasVisibles.map((pagina, index) => {
+                const anterior = paginasVisibles[index - 1];
+
+                return (
+                  <span key={pagina} className="pagination-item">
+                    {anterior && pagina - anterior > 1 && (
+                      <span className="pagination-dots">...</span>
+                    )}
+
+                    <button
+                      className={`pagination-number ${paginaSegura === pagina ? "active" : ""
+                        }`}
+                      onClick={() => setPaginaActual(pagina)}
+                    >
+                      {pagina}
+                    </button>
+                  </span>
+                );
+              })}
+
+              <button
+                className="pagination-arrow"
+                disabled={paginaSegura === totalPaginas}
+                onClick={() => setPaginaActual(paginaSegura + 1)}
+              >
+                Siguiente
+              </button>
+
+            </div>
           </div>
         )}
       </section>

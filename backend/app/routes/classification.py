@@ -12,6 +12,12 @@ from pathlib import Path
 from datetime import datetime
 import shutil
 
+from app.services.image_conversion_service import convert_to_webp
+from app.services.image_storage_service import (
+    save_original_file,
+    save_preview_file
+)
+
 from app.database import CLASSIFIED_DIR, REVIEW_DIR
 
 router = APIRouter(
@@ -22,37 +28,104 @@ router = APIRouter(
 CONFIDENCE_THRESHOLD = 70.0
 
 
+
 @router.post("/classify")
 async def classify_images(files: list[UploadFile] = File(...)):
-
     if not files:
         raise HTTPException(
             status_code=400,
-            detail="Debes seleccionar al menos una imagen."
+            detail="Debes seleccionar al menos un archivo."
         )
+
+    allowed_extensions = {
+        ".jpg", ".jpeg", ".png", ".webp",
+        ".psd", ".ai", ".pdf", ".svg"
+    }
+
+    max_file_size = 30 * 1024 * 1024  # 30 MB
 
     results = []
 
     for file in files:
-        image_bytes = await file.read()
-
         try:
-            image = Image.open(BytesIO(image_bytes))
-            image.verify()
+            filename = file.filename or "archivo_sin_nombre"
+            extension = Path(filename).suffix.lower()
 
-            prediction = classify_image(image_bytes)
+            if extension not in allowed_extensions:
+                results.append({
+                    "filename": filename,
+                    "error": "Formato de archivo no permitido."
+                })
+                continue
 
-            confidence = prediction["confidence"]
-            category = prediction["category"]
+            file_bytes = await file.read()
 
-            requires_review = confidence < CONFIDENCE_THRESHOLD
+            if not file_bytes:
+                results.append({
+                    "filename": filename,
+                    "error": "El archivo está vacío."
+                })
+                continue
 
-            storage = save_classified_image(
-                image_bytes,
-                file.filename or "imagen.jpg",
-                category,
-                requires_review
-            )
+            if len(file_bytes) > max_file_size:
+                results.append({
+                    "filename": filename,
+                    "error": "El archivo supera el límite de 30 MB."
+                })
+                continue
+
+            # 1. Guardar el original sin modificarlo.
+            original = save_original_file(file_bytes, filename)
+
+            # Identificador único para relacionar original y vista previa.
+            storage_key = original["storage_key"]
+
+            # 2. Generar la vista previa WebP.
+            try:
+                preview_bytes = convert_to_webp(file_bytes, filename)
+
+                preview = save_preview_file(
+                    preview_bytes,
+                    storage_key
+                )
+
+                preview_status = "ready"
+
+            except Exception as conversion_error:
+                preview = {
+                    "preview_path": None,
+                    "preview_size": None
+                }
+
+                preview_status = "failed"
+
+            # Valores predeterminados si no se puede clasificar.
+            predicted_category = None
+            category = "revision"
+            confidence = 0.0
+            requires_review = True
+            classification_error = None
+
+            # 3. Clasificar utilizando la vista previa.
+            if preview_status == "ready":
+                try:
+                    prediction = classify_image(preview_bytes)
+
+                    predicted_category = prediction["category"]
+                    category = predicted_category
+                    confidence = prediction["confidence"]
+                    requires_review = (
+                        confidence < CONFIDENCE_THRESHOLD
+                    )
+
+                    if requires_review:
+                        category = "revision"
+
+                except Exception as classification_error:
+                    classification_error = str(classification_error)
+
+            # 4. Registrar la información en SQLite.
+            stored_filename = f"{storage_key}{extension}"
 
             with get_connection() as connection:
                 cursor = connection.execute("""
@@ -63,35 +136,58 @@ async def classify_images(files: list[UploadFile] = File(...)):
                         predicted_category,
                         category,
                         confidence,
-                        requires_review
+                        requires_review,
+                        original_path,
+                        preview_path,
+                        original_format,
+                        original_size,
+                        preview_size,
+                        preview_status
                     )
-                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, (
-                    file.filename or "imagen.jpg",
-                    storage["stored_filename"],
-                    storage["storage_path"],
-                    category,
+                    original["original_filename"],
+                    stored_filename,
+                    original["original_path"],
+                    predicted_category,
                     category,
                     confidence,
-                    int(requires_review)
+                    int(requires_review),
+                    original["original_path"],
+                    preview["preview_path"],
+                    original["original_format"],
+                    original["original_size"],
+                    preview["preview_size"],
+                    preview_status
                 ))
 
                 image_id = cursor.lastrowid
 
             results.append({
                 "id": image_id,
-                "filename": file.filename,
-                "predicted_category": category,
+                "filename": original["original_filename"],
+                "predicted_category": predicted_category,
                 "category": category,
                 "confidence": confidence,
                 "requires_review": requires_review,
-                "storage_path": storage["storage_path"]
+                "original_path": original["original_path"],
+                "preview_path": preview["preview_path"],
+                "preview_status": preview_status,
+                "error": (
+                    "No se pudo generar la vista previa."
+                    if preview_status == "failed"
+                    else (
+                        "No se pudo clasificar el archivo."
+                        if classification_error
+                        else None
+                    )
+                )
             })
 
-        except (UnidentifiedImageError, OSError, ValueError):
+        except Exception as error:
             results.append({
                 "filename": file.filename,
-                "error": "El archivo no es una imagen válida."
+                "error": f"No se pudo procesar el archivo: {str(error)}"
             })
 
         finally:
@@ -103,16 +199,12 @@ async def classify_images(files: list[UploadFile] = File(...)):
         "results": results
     }
 
-from pathlib import Path
-
 from app.database import STORAGE_DIR
 
 
 @router.get("/classified")
 async def get_classified_images(category: str | None = None):
-
     with get_connection() as connection:
-
         if category:
             cursor = connection.execute("""
                 SELECT *
@@ -129,22 +221,42 @@ async def get_classified_images(category: str | None = None):
 
         rows = cursor.fetchall()
 
+    images = []
+
+    for row in rows:
+        # Los registros nuevos muestran el WebP.
+        # Los antiguos conservan su ruta original como alternativa.
+        preview_path = row["preview_path"] or row["storage_path"]
+
+        images.append({
+            "id": row["id"],
+            "filename": row["original_filename"],
+
+            "predicted_category": row["predicted_category"],
+            "category": row["category"],
+            "confidence": row["confidence"],
+            "requires_review": bool(row["requires_review"]),
+            "reviewed_at": row["reviewed_at"],
+
+            # Ruta utilizada para visualizar la imagen.
+            "storage_path": preview_path,
+
+            # Rutas y datos del archivo original.
+            "original_path": row["original_path"] or row["storage_path"],
+            "original_format": row["original_format"],
+            "original_size": row["original_size"],
+
+            # Información de la vista previa.
+            "preview_path": row["preview_path"],
+            "preview_size": row["preview_size"],
+            "preview_status": row["preview_status"],
+
+            "created_at": row["created_at"]
+        })
+
     return {
-        "total": len(rows),
-        "images": [
-            {
-                "id": row["id"],
-                "filename": row["original_filename"],
-                "predicted_category": row["predicted_category"],
-                "category": row["category"],
-                "confidence": row["confidence"],
-                "requires_review": bool(row["requires_review"]),
-                "reviewed_at": row["reviewed_at"],
-                "storage_path": row["storage_path"],
-                "created_at": row["created_at"]
-            }
-            for row in rows
-        ]
+        "total": len(images),
+        "images": images
     }
 
 CATEGORIES = [

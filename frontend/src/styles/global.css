@@ -432,7 +432,11 @@ a {
 .quick-panel {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 12px;
+}
+
+.quick-panel .panel-heading {
+  margin-bottom: 8px;
 }
 
 .quick-action {
@@ -496,6 +500,17 @@ a {
   flex-direction: column;
   gap: 9px;
   text-align: center;
+  padding: 20px 10px;
+
+}
+
+.stat-card {
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.stat-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 5px 16px #172B4D0D;
 }
 
 .activity-empty-icon {
@@ -526,6 +541,149 @@ a {
 .placeholder-page p {
   color: var(--muted);
   font-size: 13px;
+}
+
+
+/* ========================================
+   ACTIVIDAD RECIENTE - IMÁGENES
+======================================== */
+
+.recent-images-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 15px;
+}
+
+.recent-image-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  padding: 11px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  transition: background 0.2s ease;
+}
+
+.recent-image-item:hover {
+  background: #F8FAFC;
+}
+
+.recent-image-item img {
+  width: 65px;
+  height: 65px;
+  flex-shrink: 0;
+  object-fit: cover;
+  border-radius: 7px;
+  background: #F1F5F9;
+}
+
+.recent-image-info {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+
+.recent-image-info strong {
+  overflow: hidden;
+  color: #263244;
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recent-image-info span {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.recent-image-status {
+  flex-shrink: 0;
+  padding: 6px 9px;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.recent-image-status.classified {
+  background: #E9F8EF;
+  color: #239653;
+}
+
+.recent-image-status.pending {
+  background: #FFF3E5;
+  color: #D98926;
+}
+
+/* Enlace para cargar el primer diseño */
+
+.activity-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 8px;
+  color: var(--primary);
+  font-size: 11px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.activity-link:hover {
+  text-decoration: underline;
+}
+
+
+/* Mensaje de error del Dashboard */
+
+.dashboard-error {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 16px;
+  border: 1px solid #FECACA;
+  border-radius: 9px;
+  background: #FEF2F2;
+  color: #B91C1C;
+  font-size: 12px;
+}
+
+/* Enlace a la biblioteca */
+
+.activity-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  text-decoration: none;
+  transition: background 0.2s ease;
+}
+
+.activity-tag:hover {
+  background: #DCEBFA;
+}
+
+
+/* Responsive */
+
+@media (max-width: 550px) {
+  .recent-image-item {
+    gap: 10px;
+    padding: 9px;
+  }
+
+  .recent-image-item img {
+    width: 52px;
+    height: 52px;
+  }
+
+  .recent-image-status {
+    padding: 5px 6px;
+    font-size: 9px;
+  }
 }
 
 @media (max-width: 1100px) {
@@ -588,6 +746,27 @@ a {
     flex-direction: column;
   }
 
+  .stats-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 700px) {
+  .stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .stat-card {
+    padding: 15px;
+  }
+
+  .stat-value {
+    font-size: 25px;
+  }
+}
+
+@media (max-width: 400px) {
   .stats-grid {
     grid-template-columns: 1fr;
   }
@@ -948,7 +1127,7 @@ a {
   margin-bottom: 23px;
 }
 
-.logo-form-group > label:first-child {
+.logo-form-group>label:first-child {
   color: #202124;
   font-size: 14px;
   font-weight: 600;
@@ -1204,7 +1383,7 @@ a {
   font-size: 14px;
 }
 
-.upload-zone > p {
+.upload-zone>p {
   margin: 0;
   color: var(--muted);
   font-size: 11px;
@@ -1384,7 +1563,7 @@ a {
   border-top: 1px solid var(--border);
 }
 
-.classification-footer > span {
+.classification-footer>span {
   color: var(--muted);
   font-size: 11px;
 }
@@ -1421,6 +1600,7 @@ a {
 }
 
 @media (max-width: 650px) {
+
   .upload-panel,
   .selected-panel {
     padding: 17px;
@@ -1488,7 +1668,7 @@ a {
   padding: 15px;
 }
 
-.result-details > strong {
+.result-details>strong {
   font-size: 13px;
   overflow: hidden;
   text-overflow: ellipsis;
