@@ -42,7 +42,7 @@ El objetivo es facilitar la organización de archivos gráficos y reducir el tie
 | Área | Tecnologías |
 |---|---|
 | Frontend | React, Vite, JavaScript |
-| Backend | Python, FastAPI |
+| Backend | Python 3.12, FastAPI |
 | Machine Learning | TensorFlow, Teachable Machine |
 | Visión por computadora | PyTorch, Transformers, DINOv2 |
 | Base de datos | SQLite |
@@ -95,10 +95,12 @@ clasificador-publicidad/
 
 Para ejecutar el proyecto necesitas:
 
-- Python 3.12 o compatible con las dependencias del proyecto.
+- **Python 3.12.x** (requerido para las dependencias actuales del backend).
 - Node.js y npm.
 - Git.
 - Conexión a Internet para instalar dependencias y descargar el modelo DINOv2 la primera vez que se utilice.
+
+> Importante: Si tienes varias versiones de Python instaladas, utiliza `py -3.12` para crear el entorno virtual. No utilices simplemente `python -m venv venv`, ya que Windows podría seleccionar otra versión, como Python 3.14.
 
 ## Instalación y ejecución
 
@@ -118,10 +120,10 @@ Ingresar a la carpeta:
 cd backend
 ```
 
-Crear un entorno virtual:
+Crear el entorno virtual utilizando Python 3.12:
 
-```bash
-python -m venv venv
+```powershell
+py -3.12 -m venv venv
 ```
 
 Activar el entorno virtual en Windows:
@@ -130,15 +132,24 @@ Activar el entorno virtual en Windows:
 .\venv\Scripts\Activate.ps1
 ```
 
-Instalar las dependencias:
+Verificar la versión de Python:
 
-```bash
+```powershell
+python --version
+```
+
+Debe mostrar una versión `Python 3.12.x`.
+
+Actualizar pip e instalar las dependencias:
+
+```powershell
+python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
 Iniciar el servidor:
 
-```bash
+```powershell
 uvicorn app.main:app --reload
 ```
 
