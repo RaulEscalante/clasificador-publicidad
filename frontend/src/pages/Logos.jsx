@@ -2,7 +2,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Tags, Plus, Search, LoaderCircle, X, Upload, Trash2, ImagePlus } from "lucide-react";
 import { getCompanies, createCompany, addCompanyLogos } from "../services/logosService";
-import "../styles/logos.css";
 
 const API_URL = "http://127.0.0.1:8000";
 

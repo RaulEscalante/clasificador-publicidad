@@ -78,12 +78,41 @@ def init_database():
                 stored_filename TEXT NOT NULL UNIQUE,
                 storage_path TEXT NOT NULL,
 
+                predicted_category TEXT,
                 category TEXT NOT NULL,
                 confidence REAL NOT NULL,
                 requires_review INTEGER DEFAULT 0,
+                reviewed_at TEXT,
 
                 created_at TEXT DEFAULT CURRENT_TIMESTAMP
             )
+        """)
+
+        # Migración para bases de datos existentes
+        columns = [
+            row["name"]
+            for row in connection.execute(
+                "PRAGMA table_info(classified_images)"
+            ).fetchall()
+        ]
+
+        if "predicted_category" not in columns:
+            connection.execute("""
+                ALTER TABLE classified_images
+                ADD COLUMN predicted_category TEXT
+            """)
+
+        if "reviewed_at" not in columns:
+            connection.execute("""
+                ALTER TABLE classified_images
+                ADD COLUMN reviewed_at TEXT
+            """)
+
+        # Conservar la categoría original de los registros anteriores
+        connection.execute("""
+            UPDATE classified_images
+            SET predicted_category = category
+            WHERE predicted_category IS NULL
         """)
 
     print("Base de datos inicializada correctamente.")
