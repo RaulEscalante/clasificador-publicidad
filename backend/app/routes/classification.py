@@ -4,21 +4,19 @@ from PIL import Image, UnidentifiedImageError
 from io import BytesIO
 
 from app.services.classifier import classify_image
-from app.services.image_storage_service import save_classified_image
 from app.database import get_connection
 
 from pydantic import BaseModel
 from pathlib import Path
 from datetime import datetime
-import shutil
 
 from app.services.image_conversion_service import convert_to_webp
 from app.services.image_storage_service import (
     save_original_file,
-    save_preview_file
+    save_preview_file,
+    organize_classified_files,
+    restore_classified_files
 )
-
-from app.database import CLASSIFIED_DIR, REVIEW_DIR
 
 router = APIRouter(
     prefix="/api",
@@ -199,9 +197,6 @@ async def classify_images(files: list[UploadFile] = File(...)):
         "results": results
     }
 
-from app.database import STORAGE_DIR
-
-
 @router.get("/classified")
 async def get_classified_images(category: str | None = None):
     with get_connection() as connection:
@@ -281,63 +276,107 @@ async def review_classified_image(
             detail="La categoría seleccionada no es válida."
         )
 
-    with get_connection() as connection:
+    organized = None
+    previous_original_path = None
+    previous_preview_path = None
 
-        row = connection.execute("""
-            SELECT *
-            FROM classified_images
-            WHERE id = ?
-        """, (image_id,)).fetchone()
+    try:
+        with get_connection() as connection:
 
-        if not row:
-            raise HTTPException(
-                status_code=404,
-                detail="No se encontró la imagen."
+            row = connection.execute("""
+                SELECT *
+                FROM classified_images
+                WHERE id = ?
+            """, (image_id,)).fetchone()
+
+            if not row:
+                raise HTTPException(
+                    status_code=404,
+                    detail="No se encontró la imagen."
+                )
+
+            # La revisión requiere una vista previa disponible.
+            if (
+                row["preview_status"] != "ready"
+                or not row["preview_path"]
+            ):
+                raise HTTPException(
+                    status_code=400,
+                    detail="No se puede revisar una imagen sin vista previa."
+                )
+
+            previous_original_path = (
+                row["original_path"] or row["storage_path"]
             )
 
-        old_path = Path(row["storage_path"])
+            previous_preview_path = row["preview_path"]
 
-        source = STORAGE_DIR / old_path
-
-        if not source.exists():
-            raise HTTPException(
-                status_code=404,
-                detail="No se encontró el archivo de imagen."
+            # 1. Organizar físicamente los archivos.
+            organized = organize_classified_files(
+                previous_original_path,
+                previous_preview_path,
+                data.category
             )
 
-        destination_dir = CLASSIFIED_DIR / data.category
-        destination_dir.mkdir(parents=True, exist_ok=True)
+            reviewed_at = datetime.now().isoformat(
+                timespec="seconds"
+            )
 
-        destination = destination_dir / row["stored_filename"]
+            # 2. Actualizar las rutas y la categoría en SQLite.
+            connection.execute("""
+                UPDATE classified_images
+                SET
+                    category = ?,
+                    requires_review = 0,
+                    reviewed_at = ?,
+                    original_path = ?,
+                    preview_path = ?,
+                    storage_path = ?
+                WHERE id = ?
+            """, (
+                data.category,
+                reviewed_at,
+                organized["original_path"],
+                organized["preview_path"],
+                organized["storage_path"],
+                image_id
+            ))
 
-        if source.resolve() != destination.resolve():
-            shutil.move(str(source), str(destination))
+    except Exception as error:
 
-        new_storage_path = str(
-            destination.relative_to(STORAGE_DIR)
+        # 3. Si falla SQLite, restaurar los archivos.
+        if organized:
+            try:
+                restore_classified_files(
+                    organized["original_path"],
+                    organized["preview_path"],
+                    previous_original_path,
+                    previous_preview_path
+                )
+
+            except Exception:
+                raise HTTPException(
+                    status_code=500,
+                    detail="Falló la actualización y no se pudieron restaurar los archivos."
+                )
+
+        if isinstance(error, HTTPException):
+            raise error
+
+        raise HTTPException(
+            status_code=500,
+            detail="No se pudo completar la revisión de la imagen."
         )
 
-        connection.execute("""
-            UPDATE classified_images
-            SET
-                category = ?,
-                requires_review = 0,
-                reviewed_at = ?
-                ,
-                storage_path = ?
-            WHERE id = ?
-        """, (
-            data.category,
-            datetime.now().isoformat(timespec="seconds"),
-            new_storage_path,
-            image_id
-        ))
-
     return {
-        "message": "Imagen revisada correctamente.",
+        "message": "Imagen revisada y organizada correctamente.",
         "id": image_id,
         "predicted_category": row["predicted_category"],
         "category": data.category,
+        "confidence": row["confidence"],
         "requires_review": False,
-        "storage_path": new_storage_path
+        "reviewed_at": reviewed_at,
+        "original_path": organized["original_path"],
+        "preview_path": organized["preview_path"],
+        "storage_path": organized["storage_path"]
     }

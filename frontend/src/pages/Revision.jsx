@@ -40,6 +40,13 @@ function getCategoryLabel(category) {
   );
 }
 
+function tieneVistaPrevia(imagen) {
+  return (
+    imagen.preview_status === "ready" &&
+    Boolean(imagen.image_url)
+  );
+}
+
 function Revision() {
   const [imagenes, setImagenes] = useState([]);
   const [categorias, setCategorias] = useState({});
@@ -190,16 +197,21 @@ function Revision() {
       ) : (
         <div className="revision-grid">
           {imagenes.map((imagen) => {
-            const categoriaOriginal =
-              imagen.predicted_category || imagen.category;
+            const tienePrediccion = Boolean(imagen.predicted_category);
+
+            const categoriaOriginal = imagen.predicted_category;
 
             const categoriaSeleccionada =
-              categorias[imagen.id] || categoriaOriginal;
+              categorias[imagen.id] ||
+              (tienePrediccion ? categoriaOriginal : "");
 
             const categoriaModificada =
+              tienePrediccion &&
               categoriaSeleccionada !== categoriaOriginal;
 
             const estaProcesando = procesando === imagen.id;
+
+            const vistaPreviaDisponible = tieneVistaPrevia(imagen);
 
             return (
               <article
@@ -207,11 +219,18 @@ function Revision() {
                 key={imagen.id}
               >
                 <div className="revision-image-container">
-                  <img
-                    src={imagen.image_url}
-                    alt={imagen.filename}
-                    className="revision-image"
-                  />
+                  {vistaPreviaDisponible ? (
+                    <img
+                      src={imagen.image_url}
+                      alt={imagen.filename}
+                      className="revision-image"
+                    />
+                  ) : (
+                    <div className="revision-image-unavailable">
+                      <ImageIcon size={36} />
+                      <span>Vista previa no disponible</span>
+                    </div>
+                  )}
 
                   <span className="revision-pending-badge">
                     <Clock size={13} />
@@ -228,14 +247,18 @@ function Revision() {
                     <div>
                       <span>Predicción de IA</span>
                       <strong>
-                        {getCategoryLabel(categoriaOriginal)}
+                        {tienePrediccion
+                          ? getCategoryLabel(categoriaOriginal)
+                          : "No disponible"}
                       </strong>
                     </div>
 
                     <div className="revision-confidence">
                       <span>Confianza</span>
                       <strong>
-                        {Number(imagen.confidence).toFixed(2)}%
+                        {tienePrediccion
+                          ? `${Number(imagen.confidence).toFixed(2)}%`
+                          : "N/A"}
                       </strong>
                     </div>
                   </div>
@@ -284,28 +307,29 @@ function Revision() {
                   )}
 
                   <button
-                    className={`revision-submit ${
-                      categoriaModificada
-                        ? "revision-submit-correct"
-                        : ""
-                    }`}
+                    className={`revision-submit ${categoriaModificada ? "revision-submit-correct" : ""
+                      }`}
                     onClick={() => procesarRevision(imagen)}
-                    disabled={estaProcesando || procesando !== null}
+                    disabled={
+                      estaProcesando ||
+                      procesando !== null ||
+                      !vistaPreviaDisponible ||
+                      !categoriaSeleccionada
+                    }
                   >
                     {estaProcesando ? (
                       <>
-                        <RefreshCw
-                          size={17}
-                          className="revision-spinner"
-                        />
+                        <RefreshCw size={17} className="revision-spinner" />
                         Procesando...
                       </>
                     ) : (
                       <>
                         <Check size={18} />
-                        {categoriaModificada
-                          ? "Corregir categoría"
-                          : "Aceptar predicción"}
+                        {!tienePrediccion
+                          ? "Asignar categoría"
+                          : categoriaModificada
+                            ? "Corregir categoría"
+                            : "Aceptar predicción"}
                       </>
                     )}
                   </button>
