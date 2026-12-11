@@ -23,6 +23,11 @@ export default function Clasificacion() {
   const [analizando, setAnalizando] = useState(false);
   const [error, setError] = useState("");
   const inputRef = useRef(null);
+  const [progreso, setProgreso] = useState({
+    completed: 0,
+    total: 0,
+    filename: ""
+  });
 
   const imagenesRef = useRef([]);
 
@@ -78,26 +83,25 @@ export default function Clasificacion() {
     agregarImagenes(evento.dataTransfer.files);
   };
 
+
   const analizarImagenes = async () => {
     try {
       setAnalizando(true);
       setError("");
       setResultados([]);
 
-      const respuesta = await classifyImages(imagenes);
-
-      const resultadosConPreview = respuesta.results.map((resultado) => {
-        const imagenOriginal = imagenes.find(
-          (imagen) => imagen.archivo.name === resultado.filename
-        );
-
-        return {
-          ...resultado,
-          preview: imagenOriginal?.preview
-        };
+      setProgreso({
+        completed: 0,
+        total: imagenes.length,
+        filename: ""
       });
 
-      setResultados(resultadosConPreview);
+      const respuesta = await classifyImages(imagenes, (avance) => {
+        setProgreso(avance);
+      });
+
+      // El servicio ya devuelve cada resultado con su vista previa.
+      setResultados(respuesta.results);
 
     } catch (error) {
       console.error("Error de clasificación:", error);
@@ -106,6 +110,7 @@ export default function Clasificacion() {
       setAnalizando(false);
     }
   };
+
 
   return (
     <div className="classification-page">
@@ -278,6 +283,50 @@ export default function Clasificacion() {
           </button>
         </div>
       </section>
+
+
+      {analizando && (
+        <section className="panel processing-panel">
+          <div className="processing-heading">
+            <div>
+              <h2>Procesando imágenes</h2>
+              <p>
+                {progreso.completed} de {progreso.total} imágenes procesadas
+              </p>
+            </div>
+
+            <LoaderCircle size={23} className="spin-icon" />
+          </div>
+
+          <div className="processing-progress-track">
+            <div
+              className="processing-progress-fill"
+              style={{
+                width: `${progreso.total > 0
+                    ? (progreso.completed / progreso.total) * 100
+                    : 0
+                  }%`
+              }}
+            />
+          </div>
+
+          <div className="processing-information">
+            <span>
+              {progreso.total > 0
+                ? `${Math.round(
+                  (progreso.completed / progreso.total) * 100
+                )}% completado`
+                : "Preparando análisis..."}
+            </span>
+
+            {progreso.filename && (
+              <span title={progreso.filename}>
+                Procesado: {progreso.filename}
+              </span>
+            )}
+          </div>
+        </section>
+      )}
 
       {error && (
         <div className="classification-error">

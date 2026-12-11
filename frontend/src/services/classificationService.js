@@ -7,27 +7,59 @@ function getStorageUrl(path) {
   return `${API_URL}/storage/${path.replaceAll("\\", "/")}`;
 }
 
-export async function classifyImages(imagenes) {
-  const formData = new FormData();
 
-  imagenes.forEach((imagen) => {
+export async function classifyImages(imagenes, onProgress) {
+  const results = [];
+  const total = imagenes.length;
+
+  for (let i = 0; i < total; i++) {
+    const imagen = imagenes[i];
+    const formData = new FormData();
+
     formData.append("files", imagen.archivo);
-  });
 
-  const response = await fetch(`${API_URL}/api/classify`, {
-    method: "POST",
-    body: formData
-  });
+    try {
+      const response = await fetch(`${API_URL}/api/classify`, {
+        method: "POST",
+        body: formData
+      });
 
-  if (!response.ok) {
-    const error = await response.json().catch(() => null);
+      const data = await response.json().catch(() => null);
 
-    throw new Error(
-      error?.detail || "No se pudieron clasificar las imágenes."
-    );
+      if (!response.ok) {
+        throw new Error(
+          data?.detail || "No se pudo clasificar la imagen."
+        );
+      }
+
+      const resultado = data.results?.[0];
+
+      results.push({
+        ...resultado,
+        preview: imagen.preview,
+        client_id: imagen.id
+      });
+
+    } catch (error) {
+      results.push({
+        filename: imagen.archivo.name,
+        error: error.message || "Error al procesar la imagen.",
+        preview: imagen.preview,
+        client_id: imagen.id
+      });
+    }
+
+    onProgress?.({
+      completed: i + 1,
+      total,
+      filename: imagen.archivo.name
+    });
   }
 
-  return await response.json();
+  return {
+    total,
+    results
+  };
 }
 
 export async function getClassifiedImages(category = "") {
@@ -93,4 +125,21 @@ export async function reviewClassifiedImage(imageId, category) {
   }
 
   return await response.json();
+}
+
+
+export async function downloadClassifiedImage(imageId, format) {
+  const response = await fetch(
+    `${API_URL}/api/classified/${imageId}/download?format=${format}`
+  );
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => null);
+
+    throw new Error(
+      error?.detail || "No se pudo generar el archivo convertido."
+    );
+  }
+
+  return await response.blob();
 }

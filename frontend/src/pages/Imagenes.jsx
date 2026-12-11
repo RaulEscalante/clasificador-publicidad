@@ -1,10 +1,10 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
-  Search, Image as ImageIcon, RefreshCw, LoaderCircle, AlertCircle, CheckCircle2, Images, Download, FileImage
+  Search, Image as ImageIcon, RefreshCw, LoaderCircle, AlertCircle, CheckCircle2, Images, Download, FileImage, ChevronDown, X
 } from "lucide-react";
 
-import { getClassifiedImages } from "../services/classificationService";
+import { getClassifiedImages, downloadClassifiedImage } from "../services/classificationService";
 
 import "../styles/imagenes.css";
 
@@ -37,6 +37,9 @@ export default function Imagenes() {
 
   const [paginaActual, setPaginaActual] = useState(1);
   const [imagenesPorPagina] = useState(12);
+
+  const [downloadMenuId, setDownloadMenuId] = useState(null);
+  const [downloadingFormat, setDownloadingFormat] = useState(null);
 
   const cargarImagenes = async () => {
     try {
@@ -122,9 +125,24 @@ export default function Imagenes() {
     (imagen) => imagen.requires_review
   ).length;
 
+
+  const ejecutarDescarga = (blob, filename) => {
+    const downloadUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+
+    link.href = downloadUrl;
+    link.download = filename;
+
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+  };
+
   const descargarOriginal = async (imagen) => {
     try {
-      setDownloadingId(imagen.id);
+      setDownloadingFormat(`${imagen.id}-original`);
 
       const response = await fetch(imagen.original_url);
 
@@ -133,20 +151,31 @@ export default function Imagenes() {
       }
 
       const blob = await response.blob();
-      const downloadUrl = URL.createObjectURL(blob);
 
-      const link = document.createElement("a");
-      link.href = downloadUrl;
-      link.download = imagen.filename;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-
-      URL.revokeObjectURL(downloadUrl);
+      ejecutarDescarga(blob, imagen.filename);
     } catch (err) {
       setError(err.message);
     } finally {
-      setDownloadingId(null);
+      setDownloadingFormat(null);
+    }
+  };
+
+  const descargarConvertido = async (imagen, format) => {
+    try {
+      setDownloadingFormat(`${imagen.id}-${format}`);
+
+      const blob = await downloadClassifiedImage(imagen.id, format);
+
+      const nombreBase = imagen.filename.replace(/\.[^/.]+$/, "");
+      const extension = format === "jpeg" ? "jpg" : format;
+
+      ejecutarDescarga(blob, `${nombreBase}.${extension}`);
+
+      setDownloadMenuId(null);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setDownloadingFormat(null);
     }
   };
 
@@ -352,21 +381,68 @@ export default function Imagenes() {
                     </div>
                   </div>
 
-                  <button
-                    className="imagen-download"
-                    onClick={() => descargarOriginal(imagen)}
-                    disabled={downloadingId === imagen.id}
-                  >
-                    {downloadingId === imagen.id ? (
-                      <LoaderCircle size={17} className="imagenes-spinner" />
-                    ) : (
-                      <Download size={17} />
-                    )}
 
-                    {downloadingId === imagen.id
-                      ? "Descargando..."
-                      : "Descargar original"}
-                  </button>
+                  <div className="imagen-download-actions">
+                    <button
+                      className="imagen-download"
+                      onClick={() => descargarOriginal(imagen)}
+                      disabled={downloadingFormat !== null}
+                    >
+                      {downloadingFormat === `${imagen.id}-original` ? (
+                        <LoaderCircle size={17} className="imagenes-spinner" />
+                      ) : (
+                        <Download size={17} />
+                      )}
+
+                      {downloadingFormat === `${imagen.id}-original`
+                        ? "Descargando..."
+                        : "Descargar original"}
+                    </button>
+
+                    <button
+                      className="imagen-download-options"
+                      onClick={() =>
+                        setDownloadMenuId(
+                          downloadMenuId === imagen.id ? null : imagen.id
+                        )
+                      }
+                      disabled={downloadingFormat !== null}
+                      aria-label="Mostrar formatos de descarga"
+                      aria-expanded={downloadMenuId === imagen.id}
+                    >
+                      {downloadMenuId === imagen.id ? (
+                        <X size={18} />
+                      ) : (
+                        <ChevronDown size={18} />
+                      )}
+                    </button>
+                  </div>
+
+                  {downloadMenuId === imagen.id && (
+                    <div className="imagen-format-menu">
+                      <strong>Descargar en otro formato</strong>
+
+                      {["png", "jpg", "webp", "pdf"].map((format) => (
+                        <button
+                          key={format}
+                          onClick={() => descargarConvertido(imagen, format)}
+                          disabled={downloadingFormat !== null}
+                        >
+                          <FileImage size={16} />
+
+                          <span>{format.toUpperCase()}</span>
+
+                          {downloadingFormat === `${imagen.id}-${format}` && (
+                            <LoaderCircle
+                              size={16}
+                              className="imagenes-spinner"
+                            />
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
                 </div>
               </article>
             ))}

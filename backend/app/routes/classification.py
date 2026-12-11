@@ -18,6 +18,12 @@ from app.services.image_storage_service import (
     restore_classified_files
 )
 
+from fastapi.responses import Response
+from urllib.parse import quote
+
+from app.database import STORAGE_DIR
+from app.services.image_export_service import export_image
+
 router = APIRouter(
     prefix="/api",
     tags=["Clasificación"]
@@ -259,6 +265,130 @@ CATEGORIES = [
     "Banner_publicitario",
     "redes"
 ]
+
+
+@router.get("/classified/{image_id}/download")
+async def download_classified_image(
+    image_id: int,
+    format: str
+):
+    # 1. Validar el formato solicitado.
+    supported_formats = {
+        "png": ("image/png", "png"),
+        "jpg": ("image/jpeg", "jpg"),
+        "jpeg": ("image/jpeg", "jpg"),
+        "webp": ("image/webp", "webp"),
+        "pdf": ("application/pdf", "pdf")
+    }
+
+    output_format = format.lower().strip()
+
+    if output_format not in supported_formats:
+        raise HTTPException(
+            status_code=400,
+            detail="Formato de descarga no permitido."
+        )
+
+    # 2. Buscar el registro en SQLite.
+    with get_connection() as connection:
+        row = connection.execute("""
+            SELECT
+                id,
+                original_filename,
+                original_path,
+                storage_path
+            FROM classified_images
+            WHERE id = ?
+        """, (image_id,)).fetchone()
+
+    if not row:
+        raise HTTPException(
+            status_code=404,
+            detail="No se encontró la imagen solicitada."
+        )
+
+    # 3. Obtener la ruta del archivo original.
+    original_path = row["original_path"] or row["storage_path"]
+
+    if not original_path:
+        raise HTTPException(
+            status_code=404,
+            detail="El archivo original no tiene una ruta registrada."
+        )
+
+    try:
+        storage_root = STORAGE_DIR.resolve()
+        file_path = Path(original_path)
+
+        if not file_path.is_absolute():
+            file_path = storage_root / file_path
+
+        file_path = file_path.resolve()
+
+        # Impedir el acceso a archivos fuera de storage.
+        try:
+            file_path.relative_to(storage_root)
+        except ValueError:
+            raise HTTPException(
+                status_code=403,
+                detail="La ruta del archivo no está permitida."
+            )
+
+        if not file_path.is_file():
+            raise HTTPException(
+                status_code=404,
+                detail="El archivo original no existe en el almacenamiento."
+            )
+
+        # 4. Leer el original y convertirlo.
+        original_bytes = file_path.read_bytes()
+
+        converted_bytes = export_image(
+            original_bytes,
+            row["original_filename"],
+            output_format
+        )
+
+        # 5. Preparar el nombre del archivo descargado.
+        mime_type, extension = supported_formats[output_format]
+
+        original_name = Path(row["original_filename"]).stem
+        download_filename = f"{original_name}.{extension}"
+
+        # 6. Devolver el archivo convertido.
+        return Response(
+            content=converted_bytes,
+            media_type=mime_type,
+            headers={
+                "Content-Disposition": (
+                    f"attachment; filename*=UTF-8''"
+                    f"{quote(download_filename)}"
+                )
+            }
+        )
+
+    except HTTPException:
+        raise
+
+    except ValueError as error:
+        raise HTTPException(
+            status_code=400,
+            detail=str(error)
+        )
+
+    except OSError:
+        raise HTTPException(
+            status_code=500,
+            detail="No se pudo leer el archivo original."
+        )
+
+    except Exception as error:
+        print(f"Error al exportar imagen {image_id}: {error}")
+
+        raise HTTPException(
+            status_code=500,
+            detail="Ocurrió un error al generar el archivo convertido."
+        )
 
 
 class ReviewRequest(BaseModel):
